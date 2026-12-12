@@ -1,6 +1,6 @@
-// 診断用の使い捨てスクリプト。
-// /crane/reservation/index (予約一覧) のHTML構造がまだ分かっていないため、
-// ログイン後にページの内容をそのままログへ出力して構造を確認する。
+// 診断/連携用の使い捨てスクリプト。
+// /crane/reservation/index (予約一覧) から確定済みの予約情報をJSONとして
+// ログへ出力する。Googleカレンダーへの反映は別途このJSONを元に手動で行う。
 //
 // 必要な環境変数:
 //   CRANE_EMAIL
@@ -50,26 +50,55 @@ async function main() {
 
   try {
     await login(page);
-
     await page.goto(`${BASE}/reservation/index`, { waitUntil: "domcontentloaded" });
-    console.log("=== URL ===");
-    console.log(page.url());
-    console.log("=== TITLE ===");
-    console.log(await page.title());
 
-    const html = await page.evaluate(() => {
-      const el =
-        document.querySelector("#main-contents") || document.body;
-      return el.outerHTML;
+    const reservations = await page.evaluate(() => {
+      // HTML側の改行・連続空白を単一の半角スペースにまとめる（名前の区切りは保持する）
+      const norm = (s) => (s || "").replace(/\s+/g, " ").trim();
+      const results = [];
+      const container = document.querySelector("#reservation-list");
+      if (!container) return results;
+
+      let currentDate = null;
+      for (const el of container.children) {
+        if (el.tagName === "H4") {
+          currentDate = norm(el.textContent);
+        } else if (el.matches("table.lesson-table")) {
+          for (const tr of el.querySelectorAll("tbody tr")) {
+            const tds = tr.querySelectorAll("td");
+            if (tds.length < 9) continue;
+            const cellText = (td) => {
+              const p = td.querySelector("p");
+              return norm(p ? p.textContent : td.textContent);
+            };
+            const actionCell = tds[8];
+            const cancelLink = actionCell.querySelector("a[href]");
+            results.push({
+              date: currentDate,
+              club: cellText(tds[0]),
+              time: cellText(tds[1]),
+              lessonName: cellText(tds[2]),
+              instructor: cellText(tds[3]),
+              duration: cellText(tds[4]),
+              horse: cellText(tds[5]),
+              reservedVia: cellText(tds[7]),
+              cancelUrl: cancelLink ? cancelLink.getAttribute("href") : null,
+              reservationNo: cancelLink
+                ? new URL(cancelLink.getAttribute("href"), location.origin).searchParams.get(
+                    "ReservationNo"
+                  )
+                : null,
+            });
+          }
+        }
+      }
+      return results;
     });
 
-    console.log("=== HTML START ===");
-    // ログの可読性のため1000文字ずつ区切って出力する
-    for (let i = 0; i < html.length; i += 1000) {
-      console.log(html.slice(i, i + 1000));
-    }
-    console.log("=== HTML END ===");
-    console.log(`HTML文字数: ${html.length}`);
+    console.log(`予約件数: ${reservations.length}`);
+    console.log("=== RESERVATIONS_JSON_START ===");
+    console.log(JSON.stringify(reservations));
+    console.log("=== RESERVATIONS_JSON_END ===");
   } finally {
     await browser.close();
   }
