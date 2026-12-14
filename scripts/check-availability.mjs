@@ -270,6 +270,9 @@ async function main() {
           `${BASE}/lesson/search`
         );
         console.log(`現在の空き一覧を送信しました: ${availableNow.length}件`);
+        console.log("=== AVAILABLE_NOW_JSON_START ===");
+        console.log(JSON.stringify(availableNow));
+        console.log("=== AVAILABLE_NOW_JSON_END ===");
       } else {
         await notifyDiscord(
           "📋 現在、対象レッスンに空き（○）はありません（手動確認分）"
