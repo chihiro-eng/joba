@@ -1,6 +1,6 @@
 // 診断/連携用の使い捨てスクリプト。
-// /crane/reservation/index (予約一覧) から確定済みの予約情報をJSONとして
-// ログへ出力する。Googleカレンダーへの反映は別途このJSONを元に手動で行う。
+// /crane/reservation/index (予約一覧) から予約情報（確定済み・キャンセル待ち両方）を
+// JSONとしてログへ出力する。Googleカレンダーへの反映は別途このJSONを元に手動で行う。
 //
 // 必要な環境変数:
 //   CRANE_EMAIL
@@ -73,6 +73,10 @@ async function main() {
             };
             const actionCell = tds[8];
             const cancelLink = actionCell.querySelector("a[href]");
+            const statusCell = tds[6];
+            const status = statusCell.querySelector("p.cancel")
+              ? "キャンセル待ち"
+              : "確定";
             results.push({
               date: currentDate,
               club: cellText(tds[0]),
@@ -81,6 +85,7 @@ async function main() {
               instructor: cellText(tds[3]),
               duration: cellText(tds[4]),
               horse: cellText(tds[5]),
+              status,
               reservedVia: cellText(tds[7]),
               cancelUrl: cancelLink ? cancelLink.getAttribute("href") : null,
               reservationNo: cancelLink
