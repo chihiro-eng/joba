@@ -21,7 +21,7 @@ const PASSWORD = process.env.CRANE_PASSWORD;
 const WEBHOOK_URL = process.env.DISCORD_WEBHOOK_URL;
 
 const TARGET_LESSON_NAMES = (
-  process.env.CRANE_TARGET_LESSONS || "ベーシック駈歩ＡＢ,ベーシック駈歩Ａ"
+  process.env.CRANE_TARGET_LESSONS || "ベーシック駈歩ＡＢ,ベーシック駈歩Ａ,4級練習会"
 )
   .split(",")
   .map((s) => s.trim())
