@@ -94,6 +94,17 @@ async function notifyDiscordChunked(header, lines, footer) {
   await notifyDiscord(chunk.join("\n"));
 }
 
+// レッスン名ごとに通知を分けるため、対象レッスン名の順でグルーピングする
+function groupByLesson(rows) {
+  const grouped = new Map();
+  for (const name of TARGET_LESSON_NAMES) grouped.set(name, []);
+  for (const row of rows) {
+    if (!grouped.has(row.lessonName)) grouped.set(row.lessonName, []);
+    grouped.get(row.lessonName).push(row);
+  }
+  return grouped;
+}
+
 function isMaintenanceWindowJst() {
   // サイトは深夜0:00〜6:00の間ログインできないため、この時間帯は実行自体をスキップする
   // ※ Intl.DateTimeFormat(hour12:false)は環境によって深夜0時台を「24時」と
@@ -258,35 +269,43 @@ async function main() {
     await saveState(nextState);
 
     if (DUMP_ALL) {
-      // 手動実行時専用: 新規/既存を問わず、今○になっている対象レッスンを全件通知する
+      // 手動実行時専用: 新規/既存を問わず、今○になっている対象レッスンをレッスン名ごとに分けて通知する
       const availableNow = targets.filter((r) => r.status === "○");
-      if (availableNow.length > 0) {
-        const lines = availableNow.map(
-          (r) => `・${r.date} ${r.time} ${r.lessonName}（${r.instructor}）`
+      const groupedAvailable = groupByLesson(availableNow);
+      for (const [lessonName, items] of groupedAvailable) {
+        if (items.length > 0) {
+          const lines = items.map(
+            (r) => `・${r.date} ${r.time}（${r.instructor}）`
+          );
+          await notifyDiscordChunked(
+            `📋 現在○（予約可）の「${lessonName}」一覧（${items.length}件・手動確認分）`,
+            lines,
+            `${BASE}/lesson/search`
+          );
+        } else {
+          await notifyDiscord(
+            `📋 現在、「${lessonName}」に空き（○）はありません（手動確認分）`
+          );
+        }
+      }
+      console.log(`現在の空き一覧を送信しました: 合計${availableNow.length}件`);
+      console.log("=== AVAILABLE_NOW_JSON_START ===");
+      console.log(JSON.stringify(availableNow));
+      console.log("=== AVAILABLE_NOW_JSON_END ===");
+    } else if (newlyAvailable.length > 0) {
+      const groupedNew = groupByLesson(newlyAvailable);
+      for (const [lessonName, items] of groupedNew) {
+        if (items.length === 0) continue;
+        const lines = items.map(
+          (r) => `・${r.date} ${r.time}（${r.instructor}）`
         );
         await notifyDiscordChunked(
-          `📋 現在○（予約可）の対象レッスン一覧（${availableNow.length}件・手動確認分）`,
+          `🐴 「${lessonName}」に空きが出ました！`,
           lines,
           `${BASE}/lesson/search`
         );
-        console.log(`現在の空き一覧を送信しました: ${availableNow.length}件`);
-        console.log("=== AVAILABLE_NOW_JSON_START ===");
-        console.log(JSON.stringify(availableNow));
-        console.log("=== AVAILABLE_NOW_JSON_END ===");
-      } else {
-        await notifyDiscord(
-          "📋 現在、対象レッスンに空き（○）はありません（手動確認分）"
-        );
-        console.log("現在空きなし（手動確認分として通知）");
       }
-    } else if (newlyAvailable.length > 0) {
-      const lines = newlyAvailable.map(
-        (r) => `・${r.date} ${r.time} ${r.lessonName}（${r.instructor}）`
-      );
-      await notifyDiscord(
-        `🐴 空きが出ました！\n${lines.join("\n")}\n${BASE}/lesson/search`
-      );
-      console.log(`通知しました: ${newlyAvailable.length}件`);
+      console.log(`通知しました: 合計${newlyAvailable.length}件`);
     } else {
       console.log(
         `新規の空きはありませんでした（対象レッスン ${targets.length}件を確認）`
